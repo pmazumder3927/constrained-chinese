@@ -1,0 +1,4 @@
+outlines
+transformers
+torch
+jieba
