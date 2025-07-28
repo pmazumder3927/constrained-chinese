@@ -1,0 +1,13 @@
+# HSK2 Vocabulary (sample words for testing)
+# These will be the "unknown" words to add (5-10 words)
+
+咖啡
+昨天
+健身房
+游泳
+跑步
+唱歌
+跳舞
+旅游
+休息
+累

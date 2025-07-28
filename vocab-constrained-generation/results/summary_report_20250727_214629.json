@@ -1,0 +1,22 @@
+{
+  "timestamp": "20250727_214629",
+  "total_tests": 27,
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "approaches": [
+    "Guidance Regex",
+    "Outlines",
+    "Logits Processor"
+  ],
+  "hsk_levels_tested": [
+    1,
+    2,
+    3
+  ],
+  "overall_statistics": {
+    "by_approach": {
+      "Guidance Regex": {
+        "avg_compliance_rate": 1.0,
+        "avg_generation_time": 1.0296157995859783,
+        "avg_overall_score": 1.0,
+        "avg_coherence": 1.0,
+        "total_violations": 
