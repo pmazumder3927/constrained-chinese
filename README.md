@@ -5,21 +5,25 @@ A Python project using the Outlines library to generate Chinese stories with **9
 ## 🎯 Core Features
 
 ### 1. **99%+ Vocabulary Constraint Accuracy**
+
 - Strict word-level constraint checking (not token-level)
 - Enhanced regex patterns for proper Chinese word boundaries
 - Comprehensive validation system to ensure compliance
 
 ### 2. **Forced Word Inclusion**
+
 - Guarantees specific "new vocabulary" words appear in generated stories
 - Natural contextual placement of new words
 - Maintains 95% known words, 5% new words ratio
 
 ### 3. **Multi-Token Chinese Word Handling**
+
 - Correctly handles Chinese words that tokenize into multiple tokens
 - Uses jieba for accurate word segmentation
 - Prevents partial word generation
 
 ### 4. **Comprehensive Testing & Evaluation**
+
 - Automated accuracy testing framework
 - Detailed metrics tracking and visualization
 - Batch generation with performance monitoring
@@ -31,6 +35,7 @@ pip install -r requirements.txt
 ```
 
 Key dependencies:
+
 - `outlines` - Constrained generation framework
 - `transformers` - Language models
 - `jieba` - Chinese word segmentation
@@ -50,10 +55,9 @@ vocab_manager = VocabularyManager()
 
 # Load HSK4 vocabulary
 vocab = vocab_manager.load_vocabulary(
-    "data/hsk1_vocab.txt", 
+    "data/hsk1_vocab.txt",
     "data/hsk2_vocab.txt",
-    "data/hsk3_vocab.txt",
-    "data/hsk4_vocab.txt"
+    "data/hsk3_vocab.txt"
 )
 
 # Generate story with forced new words
@@ -177,6 +181,7 @@ Words are sorted by length (longest first) to ensure proper matching of multi-ch
 ## 📈 Performance Metrics
 
 The system tracks:
+
 - **Vocabulary Accuracy**: % of compliant words (target: 99%+)
 - **Word Inclusion Rate**: % of required words included
 - **Ratio Compliance**: How close to 95/5 target ratio

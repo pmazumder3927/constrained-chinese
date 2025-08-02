@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Complete pipeline for generating Chinese stories with vocabulary constraints."""
 
 import json
 import os
-from typing import List, Dict, Set, Optional
+from typing import List, Dict, Set
 from datetime import datetime
 import random
 from chinese_story_generator import ChineseStoryGenerator
@@ -11,82 +10,41 @@ from vocabulary import VocabularyManager
 
 
 class StoryPipeline:
-    """End-to-end pipeline for generating vocabulary-constrained Chinese stories."""
     
     def __init__(self, model_name: str = "Qwen/Qwen2.5-0.5B-Instruct"):
         self.generator = ChineseStoryGenerator(model_name)
         self.vocab_manager = VocabularyManager()
         
     def prepare_vocabulary(self, vocab_level: str = "hsk4") -> Dict[str, Set[str]]:
-        """Prepare vocabulary sets for story generation."""
-        # Define vocabulary levels
-        vocab_files = {
-            'hsk1': ['data/hsk1_vocab.txt'],
-            'hsk2': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt'],
-            'hsk3': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt', 'data/hsk3_vocab.txt'],
-            'hsk4': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt', 'data/hsk3_vocab.txt', 'data/hsk4_vocab.txt'],
-            'hsk5': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt', 'data/hsk3_vocab.txt', 'data/hsk4_vocab.txt', 'data/hsk5_vocab.txt'],
-            'hsk6': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt', 'data/hsk3_vocab.txt', 'data/hsk4_vocab.txt', 'data/hsk5_vocab.txt', 'data/hsk6_vocab.txt']
-        }
+        # Extract level number from string (e.g., 'hsk4' -> 4)
+        level_num = int(vocab_level.replace('hsk', ''))
         
-        # Load known vocabulary
-        known_vocab = self.vocab_manager.load_vocabulary(*vocab_files[vocab_level])
+        # Load known vocabulary (inclusive up to current level)
+        known_vocab = self.vocab_manager.load_cumulative_hsk(level_num)
         
-        # Load new vocabulary (next level)
-        new_vocab_files = {
-            'hsk1': ['data/hsk2_vocab.txt'],
-            'hsk2': ['data/hsk3_vocab.txt'],
-            'hsk3': ['data/hsk4_vocab.txt'],
-            'hsk4': ['data/hsk5_vocab.txt'],
-            'hsk5': ['data/hsk6_vocab.txt'],
-            'hsk6': []  # No higher level
-        }
-        
+        # Load new vocabulary (next level minus current level)
         new_vocab = set()
-        if new_vocab_files.get(vocab_level):
-            next_level = self.vocab_manager.load_vocabulary(*new_vocab_files[vocab_level])
-            new_vocab = next_level['all'] - known_vocab['all']
+        if level_num < 6:
+            next_level_vocab = self.vocab_manager.load_hsk_level(level_num + 1)
+            new_vocab = next_level_vocab - known_vocab
         
         return {
-            'known': known_vocab['all'],
+            'known': known_vocab,
             'new': new_vocab,
             'stats': {
-                'known_count': len(known_vocab['all']),
+                'known_count': len(known_vocab),
                 'new_count': len(new_vocab)
             }
         }
     
-    def select_new_words(self, 
-                        new_vocab: Set[str], 
-                        count: int = 3,
-                        theme: Optional[str] = None) -> List[str]:
-        """Select new words for a story, optionally based on theme."""
+    def select_new_words(self, new_vocab: Set[str], count: int = 3) -> List[str]:
         new_word_list = list(new_vocab)
-        
-        if theme:
-            # Try to select thematically related words
-            theme_keywords = {
-                'school': ['学', '校', '课', '师', '生'],
-                'family': ['家', '妈', '爸', '弟', '妹'],
-                'food': ['吃', '饭', '菜', '喝', '茶'],
-                'nature': ['花', '树', '山', '水', '天'],
-                'time': ['时', '天', '年', '月', '日']
-            }
-            
-            if theme in theme_keywords:
-                keywords = theme_keywords[theme]
-                themed_words = [w for w in new_word_list if any(k in w for k in keywords)]
-                if len(themed_words) >= count:
-                    return random.sample(themed_words, count)
-        
-        # Random selection if no theme or insufficient themed words
         return random.sample(new_word_list, min(count, len(new_word_list)))
     
     def generate_story_batch(self,
                            story_configs: List[Dict],
                            vocab_level: str = "hsk4",
                            output_dir: str = "generated_stories") -> List[Dict]:
-        """Generate a batch of stories with different configurations."""
         # Prepare vocabulary
         vocab_sets = self.prepare_vocabulary(vocab_level)
         
@@ -109,8 +67,7 @@ class StoryPipeline:
             # Select new words
             new_words = self.select_new_words(
                 vocab_sets['new'],
-                count=config.get('new_word_count', 3),
-                theme=config.get('theme')
+                count=config.get('new_word_count', 3)
             )
             print(f"  New words: {', '.join(new_words)}")
             
@@ -165,7 +122,6 @@ class StoryPipeline:
     def create_study_materials(self, 
                              stories: List[Dict],
                              output_file: str = "study_materials.md") -> None:
-        """Create study materials from generated stories."""
         with open(output_file, 'w', encoding='utf-8') as f:
             f.write("# 中文故事学习材料\n")
             f.write("# Chinese Story Study Materials\n\n")
@@ -200,7 +156,6 @@ class StoryPipeline:
 
 
 def main():
-    """Example usage of the story pipeline."""
     pipeline = StoryPipeline()
     
     # Define story configurations

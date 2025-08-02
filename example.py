@@ -1,40 +1,46 @@
 #!/usr/bin/env python3
-"""Example usage of the Outlines vocabulary-constrained generation."""
 
-from outlines_constrained import OutlinesApproach
+from chinese_story_generator import ChineseStoryGenerator
 from vocabulary import VocabularyManager
 
 def main():
     # Load HSK vocabulary
     vocab_manager = VocabularyManager()
-    vocab = vocab_manager.load_vocabulary("data/hsk1_vocab.txt", "data/hsk2_vocab.txt")
+    # Load HSK1 vocabulary for faster demo
+    vocab_set = vocab_manager.load_cumulative_hsk(1)
     
-    print(f"Loaded {len(vocab['all'])} vocabulary words")
+    print(f"Loaded {len(vocab_set)} vocabulary words")
     
-    # Initialize the approach
-    approach = OutlinesApproach()
+    # Initialize the generator
+    generator = ChineseStoryGenerator()
     
-    # Example prompts
-    prompts = [
-        "今天天气",
-        "我的朋友",
-        "在学校"
+    # Example prompts with some new words from HSK2
+    examples = [
+        ("今天天气", ["晴天", "热", "冷"]),
+        ("我的朋友", ["一起", "玩", "开心"]),
+        ("在学校", ["老师", "学生", "上课"])
     ]
     
-    for prompt in prompts:
+    for prompt, new_words in examples:
         print(f"\nPrompt: {prompt}")
+        print(f"New words: {', '.join(new_words)}")
         print("-" * 50)
         
-        result = approach.generate(
+        result = generator.generate_with_forced_words(
             prompt=prompt,
-            known_words=vocab['all'],
-            unknown_words=set(),
-            max_length=50
+            known_words=vocab_set,
+            new_words=new_words,
+            min_length=50,
+            max_length=100,
+            max_attempts=1  # Just one attempt for speed
         )
         
-        print(f"Generated: {result['text']}")
-        print(f"Time: {result['generation_time']:.2f}s")
-        print(f"Speed: {result['tokens_per_second']:.2f} tokens/s")
+        if result['text']:
+            print(f"Generated: {result['text']}")
+            print(f"Time: {result['generation_time']:.2f}s")
+            print(f"New words used: {', '.join(result['new_words_used'])}")
+        else:
+            print("Generation failed")
 
 if __name__ == "__main__":
     main()

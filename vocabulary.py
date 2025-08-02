@@ -1,30 +1,21 @@
-"""Vocabulary management utilities for HSK levels."""
 
 import jieba
-from typing import Set, Dict, List, Tuple
+from typing import Set, Dict, List
 from pathlib import Path
 import re
+import json
 
 
 class VocabularyManager:
-    """Manages HSK vocabulary loading and organization."""
     
     def __init__(self):
         self.vocabularies: Dict[int, Set[str]] = {}
         
     def load_hsk_level(self, level: int) -> Set[str]:
-        """Load vocabulary for a specific HSK level.
-        
-        Args:
-            level: HSK level (1-6)
-            
-        Returns:
-            Set of Chinese words for that level
-        """
         if level in self.vocabularies:
             return self.vocabularies[level]
             
-        vocab_file = Path(f"data/hsk{level}_vocab.txt")
+        vocab_file = Path(f"data/hsk-{level}.json")
         
         if not vocab_file.exists():
             raise FileNotFoundError(f"HSK level {level} vocabulary file not found: {vocab_file}")
@@ -32,11 +23,11 @@ class VocabularyManager:
         vocab = set()
         
         with open(vocab_file, 'r', encoding='utf-8') as f:
-            for line in f:
-                word = line.strip()
-                if word and not word.startswith('﻿'):  # Skip BOM
-                    # Clean BOM if present anywhere
-                    word = word.replace('﻿', '')
+            data = json.load(f)
+            for entry in data:
+                # Add the simplified form
+                word = entry.get('simplified', '')
+                if word:
                     vocab.add(word)
                     # Add to jieba for better segmentation
                     jieba.add_word(word)
@@ -45,29 +36,10 @@ class VocabularyManager:
         return vocab
     
     def load_cumulative_hsk(self, max_level: int) -> Set[str]:
-        """Load cumulative vocabulary up to a specific HSK level.
-        
-        HSK vocabulary is cumulative - higher levels include all lower level words.
-        
-        Args:
-            max_level: Maximum HSK level to include (1-6)
-            
-        Returns:
-            Set of all Chinese words from HSK 1 to max_level
-        """
-        cumulative_vocab = set()
-        
-        for level in range(1, max_level + 1):
-            level_vocab = self.load_hsk_level(level)
-            cumulative_vocab.update(level_vocab)
-            
-        return cumulative_vocab
+        # Since the new files are inclusive, just load the requested level
+        return self.load_hsk_level(max_level)
     
     def load_vocabulary(self, hsk1_path: str = None, hsk2_path: str = None) -> Dict[str, Set[str]]:
-        """Legacy method - load vocabulary from HSK files.
-        
-        For backward compatibility with existing code.
-        """
         if hsk1_path and hsk2_path:
             # Legacy behavior
             known_words = set()
@@ -106,19 +78,9 @@ class VocabularyManager:
             }
     
     def segment_text(self, text: str) -> List[str]:
-        """Segment Chinese text into words."""
         return list(jieba.cut(text))
     
     def validate_text(self, text: str, allowed_words: Set[str]) -> Tuple[bool, List[str]]:
-        """Check if text only contains allowed vocabulary.
-        
-        Args:
-            text: Text to validate
-            allowed_words: Set of allowed words
-            
-        Returns:
-            Tuple of (is_valid, list_of_violations)
-        """
         segments = self.segment_text(text)
         violations = []
         
@@ -133,14 +95,6 @@ class VocabularyManager:
         return len(violations) == 0, violations
     
     def create_regex_pattern(self, vocabulary: Set[str]) -> str:
-        """Create regex pattern for allowed words.
-        
-        Args:
-            vocabulary: Set of allowed words
-            
-        Returns:
-            Regex pattern string
-        """
         # Sort by length (longest first) to ensure proper matching
         sorted_words = sorted(vocabulary, key=len, reverse=True)
         # Escape special regex characters
@@ -152,24 +106,23 @@ class VocabularyManager:
         return f'(({word_pattern})|[{punct_chars}])+'
     
     def get_hsk_statistics(self) -> Dict[str, int]:
-        """Get statistics about HSK vocabulary sizes.
-        
-        Returns:
-            Dictionary with statistics for each HSK level
-        """
         stats = {}
-        cumulative_total = 0
+        previous_vocab = set()
         
         for level in range(1, 7):
             try:
                 level_vocab = self.load_hsk_level(level)
-                cumulative_total += len(level_vocab)
                 
-                stats[f'hsk{level}_words'] = len(level_vocab)
-                stats[f'hsk{level}_cumulative'] = cumulative_total
+                # Calculate new words added at this level
+                new_words = level_vocab - previous_vocab
+                
+                stats[f'hsk{level}_words'] = len(new_words)
+                stats[f'hsk{level}_cumulative'] = len(level_vocab)
+                
+                previous_vocab = level_vocab
                 
             except FileNotFoundError:
                 stats[f'hsk{level}_words'] = 0
-                stats[f'hsk{level}_cumulative'] = cumulative_total
+                stats[f'hsk{level}_cumulative'] = len(previous_vocab)
                 
         return stats

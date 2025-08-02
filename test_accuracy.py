@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Comprehensive testing framework for vocabulary constraint accuracy."""
 
 import json
 import time
-from typing import Set, List, Dict, Tuple
+from typing import Set, List, Dict
 from datetime import datetime
 import jieba
 import re
@@ -12,7 +11,6 @@ from vocabulary import VocabularyManager
 
 
 class AccuracyTester:
-    """Test and measure vocabulary constraint accuracy."""
     
     def __init__(self):
         self.generator = ChineseStoryGenerator()
@@ -22,7 +20,6 @@ class AccuracyTester:
     def test_vocabulary_compliance(self, 
                                  text: str, 
                                  allowed_words: Set[str]) -> Dict:
-        """Detailed compliance testing with character-level analysis."""
         # Word-level segmentation
         words = list(jieba.cut(text))
         
@@ -73,7 +70,6 @@ class AccuracyTester:
     def test_forced_word_inclusion(self,
                                  text: str,
                                  required_words: List[str]) -> Dict:
-        """Test if required words are included in the text."""
         words_in_text = set(jieba.cut(text))
         
         included = [w for w in required_words if w in words_in_text]
@@ -110,7 +106,6 @@ class AccuracyTester:
                             known_words: Set[str],
                             new_words: Set[str],
                             target_ratio: float = 0.05) -> Dict:
-        """Test if the 95/5 vocabulary ratio is maintained."""
         words = [w for w in jieba.cut(text) if w.strip() and not re.match(r'^[\s，。！？、；：""''（）《》【】…—·]+$', w)]
         
         if not words:
@@ -150,20 +145,21 @@ class AccuracyTester:
                              vocab_level: str = "hsk4",
                              num_stories: int = 10,
                              new_words_per_story: int = 3) -> Dict:
-        """Run comprehensive accuracy tests."""
         print(f"Running comprehensive accuracy test for {vocab_level}...")
         print(f"Target: {num_stories} stories, {new_words_per_story} new words each")
         print("="*60)
         
         # Load vocabulary
-        vocab_files = {
-            'hsk1': ['data/hsk1_vocab.txt'],
-            'hsk2': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt'],
-            'hsk3': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt', 'data/hsk3_vocab.txt'],
-            'hsk4': ['data/hsk1_vocab.txt', 'data/hsk2_vocab.txt', 'data/hsk3_vocab.txt', 'data/hsk4_vocab.txt']
-        }
+        # Extract level number from string (e.g., 'hsk4' -> 4)
+        level_num = int(vocab_level.replace('hsk', ''))
         
-        vocab = self.vocab_manager.load_vocabulary(*vocab_files.get(vocab_level, vocab_files['hsk4']))
+        # Load cumulative vocabulary for the level
+        vocab_set = self.vocab_manager.load_cumulative_hsk(level_num)
+        vocab = {
+            'known': vocab_set,
+            'unknown': set(),
+            'all': vocab_set
+        }
         known_words = vocab['all']
         
         # Prepare test scenarios
@@ -182,7 +178,10 @@ class AccuracyTester:
         
         # Select new words for each story
         # For testing, we'll use HSK5 words as "new" words
-        hsk5_vocab = self.vocab_manager.load_vocabulary('data/hsk5_vocab.txt')
+        hsk5_vocab_set = self.vocab_manager.load_hsk_level(5)
+        hsk5_vocab = {
+            'all': hsk5_vocab_set
+        }
         available_new_words = list(hsk5_vocab['all'] - known_words)
         
         new_words_sets = []
@@ -284,7 +283,6 @@ class AccuracyTester:
         return summary
     
     def save_test_report(self, test_results: Dict, filename: str = None):
-        """Save test results to a JSON file."""
         if filename is None:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = f"accuracy_test_report_{timestamp}.json"
@@ -305,7 +303,6 @@ class AccuracyTester:
 
 
 def main():
-    """Run accuracy tests."""
     tester = AccuracyTester()
     
     # Run comprehensive test
