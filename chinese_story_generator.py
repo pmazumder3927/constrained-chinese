@@ -8,6 +8,7 @@ from collections import Counter
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from outlines import Generator, from_transformers, regex as regex_constraint
+from dynamic_chinese_generator import DynamicChineseGenerator
 
 
 class ChineseStoryGenerator:
@@ -17,6 +18,8 @@ class ChineseStoryGenerator:
         self.model = None
         self.tokenizer = None
         self.outlines_model = None
+        self.dynamic_generator = None
+        self.current_vocab = set()
 
         # Initialize jieba for word segmentation
         jieba.initialize()
@@ -38,6 +41,20 @@ class ChineseStoryGenerator:
             trust_remote_code=True
         )
         self.outlines_model = from_transformers(base_model, self.tokenizer)
+        self.model = base_model  # Store the base model for dynamic generator
+        
+    def _ensure_dynamic_generator(self, vocab: Set[str]):
+        """Ensure dynamic generator exists and has the correct vocabulary."""
+        if self.dynamic_generator is None:
+            print("Initializing dynamic generator...")
+            self.dynamic_generator = DynamicChineseGenerator(
+                self.model, self.tokenizer, vocab
+            )
+            self.current_vocab = vocab.copy()
+        elif vocab != self.current_vocab:
+            print("Updating dynamic generator vocabulary...")
+            self.dynamic_generator.update_vocabulary(vocab)
+            self.current_vocab = vocab.copy()
 
     def create_vocabulary_regex_pattern(self,
                                         known_words: Set[str],
@@ -293,3 +310,107 @@ class ChineseStoryGenerator:
                 print("✗ Generation failed")
 
         return results
+    
+    def generate_with_dynamic_vocabulary(self,
+                                       prompt: str,
+                                       known_words: Set[str],
+                                       new_words: List[str],
+                                       min_length: int = 100,
+                                       max_length: int = 200,
+                                       target_new_ratio: float = 0.05,
+                                       max_attempts: int = 3) -> Dict:
+        """Generate story using dynamic vocabulary generator (much faster)."""
+        
+        all_words = known_words | set(new_words)
+        
+        # Ensure dynamic generator is initialized/updated
+        self._ensure_dynamic_generator(all_words)
+        
+        best_result = None
+        best_score = -1
+        
+        for attempt in range(max_attempts):
+            # Create a prompt that encourages using the new words
+            new_words_str = '、'.join(new_words)
+            story_prompt = f"""请写一个中文小故事，必须自然地包含以下词语：{new_words_str}。
+            故事开始：
+            {prompt}
+            """
+            
+            # Generate using dynamic generator
+            start_time = time.time()
+            
+            try:
+                story_text = self.dynamic_generator.generate(
+                    story_prompt,
+                    max_new_tokens=max_length,
+                    temperature=0.8,
+                    top_p=0.9
+                )
+                
+                generation_time = time.time() - start_time
+                
+                # Verify compliance
+                is_compliant, violations = self.verify_vocabulary_compliance(
+                    story_text, all_words)
+                
+                # Calculate ratios
+                ratios = self.calculate_word_ratios(
+                    story_text, known_words, set(new_words))
+                
+                # Calculate score
+                compliance_score = 1.0 if is_compliant else 0.0
+                
+                # Check which new words were actually used
+                new_words_found = [w for w in new_words if w in story_text]
+                new_word_coverage = len(
+                    new_words_found) / len(new_words) if new_words else 1.0
+                
+                # Ratio score
+                ratio_score = max(
+                    0, 1.0 - abs(ratios['new_ratio'] - target_new_ratio) * 10)
+                
+                total_score = (compliance_score * 0.2 +
+                             new_word_coverage * 0.6 +
+                             ratio_score * 0.2)
+                
+                result = {
+                    'text': story_text,
+                    'generation_time': generation_time,
+                    'is_compliant': is_compliant,
+                    'violations': violations,
+                    'ratios': ratios,
+                    'new_words_used': new_words_found,
+                    'score': total_score,
+                    'attempt': attempt + 1,
+                    'method': 'dynamic'
+                }
+                
+                if total_score > best_score:
+                    best_score = total_score
+                    best_result = result
+                
+                # If we achieved perfect results, stop
+                if is_compliant and new_word_coverage == 1.0:
+                    print(f"  ✓ Perfect result achieved on attempt {attempt + 1}")
+                    break
+                else:
+                    missing_words = [w for w in new_words if w not in story_text]
+                    if missing_words:
+                        print(f"  Attempt {attempt + 1}: Missing words: {', '.join(missing_words)}")
+                        
+            except Exception as e:
+                print(f"Generation attempt {attempt + 1} failed: {e}")
+                continue
+                
+        return best_result if best_result else {
+            'text': '',
+            'generation_time': 0,
+            'is_compliant': False,
+            'violations': [],
+            'ratios': {},
+            'new_words_used': [],
+            'score': 0,
+            'error': 'All generation attempts failed',
+            'method': 'dynamic'
+        }
