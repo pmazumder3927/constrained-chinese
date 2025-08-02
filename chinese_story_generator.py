@@ -172,13 +172,10 @@ class ChineseStoryGenerator:
             # Create a prompt that strongly encourages using the new words
             # Include the new words multiple times and in different contexts
             new_words_str = '、'.join(new_words)
-            story_prompt = f"""请写一个中文故事，必须包含这些词：{new_words_str}
-
-重要：你必须在故事中使用所有这些词：{new_words_str}
-
-故事开始：{prompt}
-
-继续写故事，确保自然地使用词汇 {new_words_str}："""
+            story_prompt = f"""请写一个中文小故事，必须自然地包含以下词语：{new_words_str}。
+            故事开始：
+            {prompt}
+            """
 
             # Generate
             start_time = time.time()
