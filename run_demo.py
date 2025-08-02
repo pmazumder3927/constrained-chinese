@@ -2,7 +2,6 @@
 import os
 from chinese_story_generator import ChineseStoryGenerator
 from story_pipeline import StoryPipeline
-from test_accuracy import AccuracyTester
 from vocabulary import VocabularyManager
 
 
@@ -87,36 +86,16 @@ def demo_pipeline():
     print("✓ Study materials saved to: demo_study_materials.md")
 
 
-def demo_accuracy_testing():
-    print_header("3. ACCURACY TESTING")
-
-    tester = AccuracyTester()
-
-    print("Running accuracy tests on HSK1 vocabulary...")
-    print("This may take a few minutes...\n")
-
-    # Run tests
-    results = tester.run_comprehensive_test(
-        vocab_level="hsk1",
-        num_stories=3,  # Small number for demo
-        new_words_per_story=3
-    )
-
-    # Save report
-    tester.save_test_report(results, "demo_accuracy_report.json")
-
-
 def main():
     print("\nCHINESE STORY GENERATOR DEMO\n")
-    
+
     # Run all demos
     try:
         demo_basic_generation()
         demo_pipeline()
-        demo_accuracy_testing()
     except Exception as e:
         print(f"\nError during demo: {e}")
-    
+
     print("\n" + "="*60)
     print("Demo completed! Check the generated files:")
     print("  - demo_stories/          : Generated stories")

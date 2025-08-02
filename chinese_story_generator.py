@@ -12,7 +12,7 @@ from outlines import Generator, from_transformers, regex as regex_constraint
 
 class ChineseStoryGenerator:
 
-    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B"):
+    def __init__(self, model_name: str = "Qwen/Qwen3-4B"):
         self.model_name = model_name
         self.model = None
         self.tokenizer = None
@@ -20,6 +20,9 @@ class ChineseStoryGenerator:
 
         # Initialize jieba for word segmentation
         jieba.initialize()
+
+        # Load model
+        self.load_model()
 
     def load_model(self):
         if self.model is not None:
@@ -30,7 +33,7 @@ class ChineseStoryGenerator:
             self.model_name, trust_remote_code=True)
         base_model = AutoModelForCausalLM.from_pretrained(
             self.model_name,
-            torch_dtype=torch.float16,
+            torch_dtype='auto',
             device_map="auto",
             trust_remote_code=True
         )
@@ -150,17 +153,20 @@ class ChineseStoryGenerator:
                                    max_length: int = 200,
                                    target_new_ratio: float = 0.05,
                                    max_attempts: int = 3) -> Dict:
-        self.load_model()
 
         all_words = known_words | set(new_words)
         best_result = None
         best_score = -1
 
+        print("Timing generator construction...")
+        start_time = time.time()
         # Create simple regex pattern that allows all vocabulary
         pattern = self.create_vocabulary_regex_pattern(
             known_words, set(new_words))
         constraint = regex_constraint(pattern)
         generator = Generator(self.outlines_model, constraint)
+        generation_time = time.time() - start_time
+        print(f"Generator construction took {generation_time:.2f} seconds")
 
         for attempt in range(max_attempts):
             # Create a prompt that strongly encourages using the new words
