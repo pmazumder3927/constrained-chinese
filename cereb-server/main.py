@@ -1,18 +1,36 @@
 #!/usr/bin/env python3
 
 import time
+import os
 from typing import Optional
+
+# Track cold start timing
+COLD_START_BEGIN = time.time()
+print(f"[{time.time() - COLD_START_BEGIN:.2f}s] Python started, importing libraries...")
+
+# Check if GPU is available early
+import torch
+print(f"[{time.time() - COLD_START_BEGIN:.2f}s] PyTorch imported. CUDA available: {torch.cuda.is_available()}")
+if torch.cuda.is_available():
+    print(f"[{time.time() - COLD_START_BEGIN:.2f}s] GPU: {torch.cuda.get_device_name(0)}")
+    # Force CUDA initialization
+    torch.cuda.init()
+    print(f"[{time.time() - COLD_START_BEGIN:.2f}s] CUDA initialized")
+
 from fast_loader import get_generator
 from vocabulary import VocabularyManager
 
+print(f"[{time.time() - COLD_START_BEGIN:.2f}s] All imports completed")
+
 # Initialize vocabulary manager (lightweight)
 vocab_manager = VocabularyManager()
+print(f"[{time.time() - COLD_START_BEGIN:.2f}s] Vocabulary manager initialized")
 
 # Preload model during container initialization
 # This runs once when the container starts, not on each request
-print("Preloading model during container startup...")
+print(f"[{time.time() - COLD_START_BEGIN:.2f}s] Starting model preload...")
 generator = get_generator()
-print("Model preloaded successfully!")
+print(f"[{time.time() - COLD_START_BEGIN:.2f}s] Model preloaded successfully! Total startup time: {time.time() - COLD_START_BEGIN:.2f}s")
 
 
 def run(

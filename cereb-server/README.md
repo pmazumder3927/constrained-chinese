@@ -79,16 +79,21 @@ cerebrium get deployment
 ## Model
 
 Uses Qwen3-4B model with optimized Chinese generation and vocabulary constraints.
+- To change model, edit `MODEL_NAME` in `fast_loader.py` line 15
+- Model files are automatically cached in persistent storage
+- Old models are automatically cleaned up to save space
 
 ## Performance
 
-### Cold Boot Optimization
-- **Previous**: 30-60s delay on first request due to lazy model loading
-- **Current**: Model preloads during container startup (~15-20s)
-- **Result**: First request served immediately after container is ready
+### Cold Boot Optimization Strategy
+1. **Persistent Storage**: Models cached in `/persistent-storage` across cold starts
+2. **Tensorizer**: 30-50% faster model loading from optimized format
+3. **NVIDIA CUDA Runtime**: Optimized base image for GPU workloads
+4. **Preload on Startup**: Model loads during container init, not on first request
+5. **Detailed Timing Logs**: Track exactly where time is spent during cold boot
 
-### Request Performance
-- Generation time: 2-5s per request
-- Model uses Tensorizer for 30-50% faster loading from storage
-- Warmup inference run during startup for JIT compilation
-- Supports multiple concurrent requests with auto-scaling
+### Performance
+- **Generation**: 2-5s per request
+- **Model uses Tensorizer for faster loading from storage
+- **Warmup inference run during startup for JIT compilation
+- **Supports multiple concurrent requests with auto-scaling

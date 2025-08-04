@@ -4,7 +4,7 @@ python_version = "3.12"
 docker_base_image_url = "debian:bookworm-slim"
 disable_auth = true
 include = ['./*', 'main.py', 'cerebrium.toml', 'requirements.txt']
-exclude = ['.*', '__pycache__', '*.pyc']
+exclude = ['.*', '__pycache__', '*.pyc', 'test_api.py', 'DEPLOYMENT.md', 'README.md']
 
 [cerebrium.hardware]
 cpu = 8.0  # More cores for parallel downloads
