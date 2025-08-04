@@ -8,6 +8,12 @@ from vocabulary import VocabularyManager
 # Initialize vocabulary manager (lightweight)
 vocab_manager = VocabularyManager()
 
+# Preload model during container initialization
+# This runs once when the container starts, not on each request
+print("Preloading model during container startup...")
+generator = get_generator()
+print("Model preloaded successfully!")
+
 
 def run(
     prompt: str,
@@ -39,8 +45,8 @@ def run(
         }
     
     try:
-        # Get generator (lazy initialization)
-        generator = get_generator()
+        # Use the preloaded generator (no initialization delay)
+        # generator is already loaded during container startup
         
         # Prepare vocabulary
         vocab_set = set(vocabulary)

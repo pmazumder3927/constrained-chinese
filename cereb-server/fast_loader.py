@@ -117,5 +117,16 @@ def get_generator():
         generator = FastDynamicChineseGenerator(model, tokenizer, set())
 
         print(f"Total initialization time: {time.time() - start:.2f}s")
+        
+        # Pre-compile for faster first inference
+        print("Running warmup inference...")
+        try:
+            dummy_prompt = "测试"
+            dummy_tokens = tokenizer(dummy_prompt, return_tensors="pt").to(model.device)
+            with torch.no_grad():
+                model.generate(**dummy_tokens, max_new_tokens=5)
+            print("Warmup complete - model ready for inference")
+        except Exception as e:
+            print(f"Warmup failed (non-critical): {e}")
 
     return generator

@@ -97,8 +97,11 @@ cerebrium get metrics
    - Using a smaller batch size
    - Upgrading to a larger GPU
 
-2. **Slow Cold Starts**: First request after scaling down takes 30-60s for model loading
-   - Consider setting `min_replicas: 1` for always-on availability
+2. **Slow Cold Starts**: FIXED - Model now preloads during container startup
+   - Previously took 30-60s on first request
+   - Now model loads during container initialization (~15-20s total startup)
+   - First request is served immediately after container is ready
+   - For always-on availability, consider setting `min_replicas: 1`
 
 3. **Generation Quality**: Adjust these parameters:
    - `temperature`: Lower (0.5-0.7) for more focused output

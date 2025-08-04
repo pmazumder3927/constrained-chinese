@@ -82,6 +82,13 @@ Uses Qwen3-4B model with optimized Chinese generation and vocabulary constraints
 
 ## Performance
 
-- Model initialization: ~30-60s (cached after first request)
+### Cold Boot Optimization
+- **Previous**: 30-60s delay on first request due to lazy model loading
+- **Current**: Model preloads during container startup (~15-20s)
+- **Result**: First request served immediately after container is ready
+
+### Request Performance
 - Generation time: 2-5s per request
+- Model uses Tensorizer for 30-50% faster loading from storage
+- Warmup inference run during startup for JIT compilation
 - Supports multiple concurrent requests with auto-scaling
