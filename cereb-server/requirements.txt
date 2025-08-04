@@ -5,3 +5,4 @@ accelerate>=0.24.0
 sentencepiece>=0.1.99
 einops>=0.7.0
 tiktoken>=0.5.1
+tensorizer>=2.8.0

@@ -7,7 +7,7 @@ include = ['./*', 'main.py', 'cerebrium.toml', 'requirements.txt']
 exclude = ['.*', '__pycache__', '*.pyc']
 
 [cerebrium.hardware]
-cpu = 4.0
+cpu = 8.0  # More cores for parallel downloads
 memory = 16.0
 compute = "ADA_L4"  # 24GB VRAM is sufficient for 4B model
 gpu_count = 1
