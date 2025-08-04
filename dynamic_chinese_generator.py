@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 
 import re
+import time
+import jieba
 import torch
-from typing import Set, Optional, List, Dict, Any
-from typing import Set, Optional, List, Dict, Any
-import torch
+from typing import Set, Optional, List, Dict, Any, Tuple
+from collections import Counter
 
 
 class DynamicVocabularyLogitsProcessor:
@@ -96,8 +97,16 @@ class DynamicVocabularyLogitsProcessor:
             # Set mask to False for disallowed tokens
             mask[..., valid_ids] = False
             
-            # Apply mask to scores
-            scores = scores.masked_fill(~mask, -float('inf'))
+            # Apply mask to scores with soft penalty instead of hard -inf
+            # This allows some flexibility while strongly discouraging violations
+            penalty = -1e10  # Very large negative value but not infinity
+            scores = scores.masked_fill(~mask, penalty)
+            
+            # Boost scores for allowed tokens slightly to encourage their use
+            allowed_ids = torch.tensor(list(self.allowed_token_ids), device=device, dtype=torch.long)
+            valid_allowed_ids = allowed_ids[allowed_ids < scores.shape[-1]]
+            if len(valid_allowed_ids) > 0:
+                scores[..., valid_allowed_ids] += 0.1
                     
         return scores
     
@@ -120,6 +129,9 @@ class DynamicChineseGenerator:
             tokenizer, initial_vocab
         )
         
+        # Initialize jieba for word segmentation
+        jieba.initialize()
+        
             
     def add_words(self, new_words: Set[str]):
         """Add new words to the allowed vocabulary."""
@@ -130,6 +142,158 @@ class DynamicChineseGenerator:
         """Replace the entire vocabulary."""
         self.vocab = new_vocab.copy()
         self.logits_processor.update_vocabulary(new_vocab)
+        
+    def verify_vocabulary_compliance(self, text: str, allowed_words: Set[str]) -> Tuple[bool, List[str]]:
+        """Verify that generated text only uses allowed vocabulary."""
+        # Get all allowed characters from vocabulary
+        allowed_chars = set()
+        for word in allowed_words:
+            allowed_chars.update(word)
+
+        # Segment the text
+        words = list(jieba.cut(text))
+
+        # Check each word
+        violations = []
+        for word in words:
+            # Skip punctuation and whitespace
+            if word.strip() and not re.match(r'^[\\s，。！？、；：""''（）《》【】…—·〈〉『』「」〔〕〖〗〘〙〚〛￥§№☆★○●◎◇◆□■△▲※→←↑↓〓＃＆＠＼＾＿￣―♂♀]+$', word):
+                if word in allowed_words:
+                    continue
+                # Check if the word is composed entirely of allowed characters
+                elif all(char in allowed_chars for char in word):
+                    # It's a compound word made of allowed characters - this is OK
+                    continue
+                else:
+                    violations.append(word)
+
+        is_compliant = len(violations) == 0
+
+        return is_compliant, violations
+    
+    def calculate_word_usage(self, text: str, target_words: List[str]) -> Dict[str, Any]:
+        """Calculate usage statistics for target words in generated text."""
+        words = [w for w in jieba.cut(text) if w.strip() and not re.match(
+            r'^[\\s，。！？、；：""''（）《》【】…—·]+$', w)]
+        
+        words_found = [w for w in target_words if w in text]
+        word_coverage = len(words_found) / len(target_words) if target_words else 1.0
+        
+        # Count occurrences of each target word
+        word_counts = Counter()
+        for word in target_words:
+            word_counts[word] = text.count(word)
+            
+        return {
+            'words_found': words_found,
+            'word_coverage': word_coverage,
+            'word_counts': dict(word_counts),
+            'total_words': len(words)
+        }
+    
+    def enhance_prompt(self, base_prompt: str, target_words: List[str], attempt: int = 0) -> str:
+        """Enhance prompt to encourage use of target words."""
+        new_words_str = '、'.join(target_words)
+        
+        # Different prompt strategies for different attempts
+        prompt_templates = [
+            # First attempt: Direct instruction
+            f"""请写一个中文小故事，必须自然地包含以下词语：{new_words_str}。
+故事开始：
+{base_prompt}""",
+            
+            # Second attempt: More emphasis
+            f"""请写一个中文小故事。注意：必须使用这些词语：{new_words_str}
+每个词都要自然地融入故事中。
+故事开始：{base_prompt}
+记住使用：{new_words_str}。""",
+            
+            # Third attempt: Context hints
+            f"""用以下词语写故事：{new_words_str}
+开头：{base_prompt}
+继续写，确保包含所有词语（{new_words_str}）："""
+        ]
+        
+        return prompt_templates[min(attempt, len(prompt_templates) - 1)]
+        
+    def generate_with_retries(self, prompt: str, target_words: List[str] = None, 
+                            max_attempts: int = 3, **kwargs) -> Dict[str, Any]:
+        """Generate text with retry logic and quality scoring."""
+        best_result = None
+        best_score = -1
+        
+        # Default generation parameters with quality focus
+        generation_params = {
+            'max_new_tokens': kwargs.get('max_new_tokens', 200),
+            'temperature': kwargs.get('temperature', 0.8),
+            'top_p': kwargs.get('top_p', 0.9),
+            'do_sample': True,
+            'repetition_penalty': kwargs.get('repetition_penalty', 1.1),
+            'top_k': kwargs.get('top_k', 40)
+        }
+        
+        for attempt in range(max_attempts):
+            # Enhance prompt if target words provided
+            if target_words:
+                enhanced_prompt = self.enhance_prompt(prompt, target_words, attempt)
+            else:
+                enhanced_prompt = prompt
+                
+            # Adjust temperature for later attempts
+            if attempt > 0:
+                generation_params['temperature'] = min(1.0, generation_params['temperature'] + 0.1)
+                
+            start_time = time.time()
+            
+            try:
+                # Generate text
+                generated_text = self.generate(enhanced_prompt, **generation_params)
+                
+                generation_time = time.time() - start_time
+                
+                # Verify compliance
+                is_compliant, violations = self.verify_vocabulary_compliance(
+                    generated_text, self.vocab)
+                
+                # Calculate usage statistics if target words provided
+                if target_words:
+                    usage_stats = self.calculate_word_usage(generated_text, target_words)
+                    score = usage_stats['word_coverage'] * (1.0 if is_compliant else 0.5)
+                else:
+                    usage_stats = {}
+                    score = 1.0 if is_compliant else 0.0
+                
+                result = {
+                    'text': generated_text,
+                    'generation_time': generation_time,
+                    'is_compliant': is_compliant,
+                    'violations': violations,
+                    'usage_stats': usage_stats,
+                    'score': score,
+                    'attempt': attempt + 1
+                }
+                
+                if score > best_score:
+                    best_score = score
+                    best_result = result
+                
+                # Perfect result achieved
+                if is_compliant and (not target_words or usage_stats['word_coverage'] == 1.0):
+                    break
+                    
+            except Exception as e:
+                print(f"Generation attempt {attempt + 1} failed: {e}")
+                continue
+                
+        return best_result if best_result else {
+            'text': '',
+            'generation_time': 0,
+            'is_compliant': False,
+            'violations': [],
+            'usage_stats': {},
+            'score': 0,
+            'error': 'All generation attempts failed'
+        }
         
     def generate(self, prompt: str, **kwargs) -> str:
         """Generate text with the current vocabulary constraints."""
@@ -150,8 +314,13 @@ class DynamicChineseGenerator:
                 'temperature': kwargs.get('temperature', 0.8),
                 'top_p': kwargs.get('top_p', 0.9),
                 'do_sample': True,
-                'logits_processor': [self.logits_processor]
+                'logits_processor': [self.logits_processor],
+                'repetition_penalty': kwargs.get('repetition_penalty', 1.0),
+                'top_k': kwargs.get('top_k', 0)
             }
+            
+            # Remove None values
+            generation_kwargs = {k: v for k, v in generation_kwargs.items() if v is not None}
             
             with torch.no_grad():
                 outputs = self.model.generate(
