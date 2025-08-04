@@ -5,7 +5,6 @@ import time
 import jieba
 from typing import Set, Dict, List, Tuple, Optional
 from collections import Counter
-import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from outlines import Generator, from_transformers, regex as regex_constraint
 from dynamic_chinese_generator import DynamicChineseGenerator
@@ -42,7 +41,7 @@ class ChineseStoryGenerator:
         )
         self.outlines_model = from_transformers(base_model, self.tokenizer)
         self.model = base_model  # Store the base model for dynamic generator
-        
+
     def _ensure_dynamic_generator(self, vocab: Set[str]):
         """Ensure dynamic generator exists and has the correct vocabulary."""
         if self.dynamic_generator is None:
@@ -310,25 +309,25 @@ class ChineseStoryGenerator:
                 print("✗ Generation failed")
 
         return results
-    
+
     def generate_with_dynamic_vocabulary(self,
-                                       prompt: str,
-                                       known_words: Set[str],
-                                       new_words: List[str],
-                                       min_length: int = 100,
-                                       max_length: int = 200,
-                                       target_new_ratio: float = 0.05,
-                                       max_attempts: int = 3) -> Dict:
+                                         prompt: str,
+                                         known_words: Set[str],
+                                         new_words: List[str],
+                                         min_length: int = 100,
+                                         max_length: int = 200,
+                                         target_new_ratio: float = 0.05,
+                                         max_attempts: int = 3) -> Dict:
         """Generate story using optimized dynamic vocabulary generator."""
-        
+
         all_words = known_words | set(new_words)
-        
+
         # Ensure dynamic generator is initialized/updated
         self._ensure_dynamic_generator(all_words)
-        
+
         # Use the optimized generate_with_retries method
         start_time = time.time()
-        
+
         try:
             # Generate using the enhanced dynamic generator with retry logic
             result = self.dynamic_generator.generate_with_retries(
@@ -340,13 +339,13 @@ class ChineseStoryGenerator:
                 top_p=0.9,
                 repetition_penalty=1.1
             )
-            
+
             total_generation_time = time.time() - start_time
-            
+
             # Calculate ratios for compatibility with existing interface
             ratios = self.calculate_word_ratios(
                 result['text'], known_words, set(new_words))
-            
+
             # Build final result with all expected fields
             final_result = {
                 'text': result['text'],
@@ -359,17 +358,20 @@ class ChineseStoryGenerator:
                 'attempt': result.get('attempt', 1),
                 'method': 'dynamic_optimized'
             }
-            
+
             # Print status
             if result['is_compliant'] and result['usage_stats'].get('word_coverage', 0) == 1.0:
-                print(f"  ✓ Perfect result achieved on attempt {result.get('attempt', 1)}")
+                print(
+                    f"  ✓ Perfect result achieved on attempt {result.get('attempt', 1)}")
             else:
-                missing_words = [w for w in new_words if w not in result['text']]
+                missing_words = [
+                    w for w in new_words if w not in result['text']]
                 if missing_words:
-                    print(f"  Best result after {result.get('attempt', 1)} attempts. Missing: {', '.join(missing_words)}")
-                    
+                    print(
+                        f"  Best result after {result.get('attempt', 1)} attempts. Missing: {', '.join(missing_words)}")
+
             return final_result
-                        
+
         except Exception as e:
             print(f"Dynamic generation failed: {e}")
             return {
