@@ -40,7 +40,8 @@ def run(
     max_tokens: int = 100,  # Reduced default for speed
     temperature: float = 0.8,
     top_p: float = 0.9,
-    max_attempts: int = 2  # Reduced default attempts
+    max_attempts: int = 2,  # Reduced default attempts
+    structured_output: bool = False  # New parameter for structured output
 ):
     """
     Main endpoint for Cerebrium deployment.
@@ -76,18 +77,45 @@ def run(
         generation_start = time.time()
         
         # Generate text
-        generated_text = generator.generate(
-            prompt=prompt,
-            max_new_tokens=max_tokens,
-            temperature=temperature,
-            top_p=top_p
-        )
-        
-        return {
-            "generated_text": generated_text,
-            "generation_time": time.time() - generation_start,
-            "vocabulary_size": len(vocab_set)
-        }
+        if structured_output and hasattr(generator, 'generate_structured'):
+            # Use structured generation if available
+            result = generator.generate_structured(
+                prompt=prompt,
+                target_words=target_words,
+                max_new_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                repetition_penalty=1.1,
+                top_k=40
+            )
+            
+            return {
+                "generated_text": result['text'],
+                "word_array": result['words'],
+                "word_count": result['word_count'],
+                "violations": result['violations'],
+                "compliant": result['compliant'],
+                "target_usage": result['target_usage'],
+                "generation_time": time.time() - generation_start,
+                "vocabulary_size": len(vocab_set)
+            }
+        else:
+            # Standard generation
+            generated_text = generator.generate(
+                prompt=prompt,
+                target_words=target_words,
+                max_new_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+                repetition_penalty=1.1,
+                top_k=40
+            )
+            
+            return {
+                "generated_text": generated_text,
+                "generation_time": time.time() - generation_start,
+                "vocabulary_size": len(vocab_set)
+            }
             
     except Exception as e:
         print(f"Error during generation: {str(e)}")

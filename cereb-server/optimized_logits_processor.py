@@ -2,7 +2,7 @@
 
 import torch
 import numpy as np
-from typing import Set
+from typing import Set, List, Optional
 import time
 
 
@@ -79,6 +79,7 @@ class OptimizedVocabularyLogitsProcessor:
         # Move to GPU if available
         if torch.cuda.is_available():
             self.penalty_mask = self.penalty_mask.cuda()
+            self.allowed_mask = self.allowed_mask.cuda()
             
         print(f"Mask computed in {time.time() - start:.2f}s")
         print(f"Allowed tokens: {self.allowed_mask.sum().item()}/{self.vocab_size}")
@@ -92,10 +93,13 @@ class OptimizedVocabularyLogitsProcessor:
         # Ensure mask is on same device as scores
         if self.penalty_mask.device != scores.device:
             self.penalty_mask = self.penalty_mask.to(scores.device)
+            self.allowed_mask = self.allowed_mask.to(scores.device)
             
-        # Apply penalty using pre-computed mask
-        # Use boolean indexing which handles the shape correctly
+        # Apply penalty like in the original demo (-1e10, not -inf)
         scores[..., self.penalty_mask] = -1e10
+        
+        # Boost allowed tokens slightly like in demo
+        scores[..., self.allowed_mask] += 0.1
         
         return scores
 
@@ -121,9 +125,28 @@ class FastDynamicChineseGenerator:
         self.vocab = new_vocab.copy()
         self.logits_processor.update_vocabulary(new_vocab)
         
-    def generate(self, prompt: str, **kwargs) -> str:
+    def enhance_prompt(self, base_prompt: str, target_words: List[str]) -> str:
+        """Enhance prompt to encourage use of target words."""
+        if not target_words:
+            return base_prompt
+            
+        words_str = '、'.join(target_words)
+        
+        # Simply append a continuation that naturally includes the first target word
+        # This encourages the model to use it without being too prescriptive
+        enhanced = f"{base_prompt}我们在{target_words[0]}里"
+        
+        return enhanced
+        
+    def generate(self, prompt: str, target_words: Optional[List[str]] = None, **kwargs) -> str:
         """Generate text with vocabulary constraints."""
-        inputs = self.tokenizer(prompt, return_tensors="pt")
+        # Add system context to avoid meta-generation
+        if self.tokenizer.pad_token_id is None:
+            self.tokenizer.pad_token_id = self.tokenizer.eos_token_id
+            
+        # Enhance prompt to guide story generation
+        enhanced_prompt = self.enhance_prompt(prompt, target_words)
+        inputs = self.tokenizer(enhanced_prompt, return_tensors="pt")
         
         # Move to model device
         device = next(self.model.parameters()).device
@@ -137,6 +160,8 @@ class FastDynamicChineseGenerator:
             'do_sample': True,
             'logits_processor': [self.logits_processor],
             'pad_token_id': self.tokenizer.pad_token_id or self.tokenizer.eos_token_id,
+            'repetition_penalty': kwargs.get('repetition_penalty', 1.1),
+            'top_k': kwargs.get('top_k', 40)
         }
         
         # Generate
@@ -146,8 +171,9 @@ class FastDynamicChineseGenerator:
         # Decode
         generated = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
         
-        # Remove prompt
+        # Remove the original prompt but keep the enhanced part
         if generated.startswith(prompt):
+            # Keep everything after the original prompt
             generated = generated[len(prompt):].strip()
             
         return generated
