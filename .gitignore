@@ -23,3 +23,19 @@ Thumbs.db
 *.log
 .cache/
 models/
+
+# Build artefacts
+build/
+dist/
+*.egg-info/
+
+# Example outputs
+examples/output/
+
+# Notebooks: keep stripped, ignore checkpoints
+.ipynb_checkpoints/
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
