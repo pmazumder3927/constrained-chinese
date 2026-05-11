@@ -3,13 +3,13 @@ name = "chinese-story-generator"
 python_version = "3.12"
 docker_base_image_url = "debian:bookworm-slim"
 disable_auth = true
-include = ['./*', 'main.py', 'cerebrium.toml', 'requirements.txt']
-exclude = ['.*', '__pycache__', '*.pyc', 'test_api.py', 'DEPLOYMENT.md', 'README.md']
+include = ['./*', '../src/**', '../data/**', 'main.py', 'cerebrium.toml', 'requirements.txt']
+exclude = ['.*', '__pycache__', '*.pyc', 'test_api.py', 'README.md']
 
 [cerebrium.hardware]
-cpu = 8.0  # More cores for parallel downloads
+cpu = 8.0
 memory = 16.0
-compute = "ADA_L4"  # 24GB VRAM is sufficient for 4B model
+compute = "ADA_L4"  # 24 GB VRAM, fits 4B/14B in bf16
 gpu_count = 1
 provider = "aws"
 region = "us-east-1"
@@ -17,7 +17,6 @@ region = "us-east-1"
 [cerebrium.scaling]
 min_replicas = 0
 max_replicas = 2
-cooldown = 60  # Increased to prevent rapid scaling down
+cooldown = 60
 replica_concurrency = 1
 scaling_metric = "concurrency_utilization"
-
