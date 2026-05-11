@@ -36,9 +36,6 @@ Once deployed, you'll receive an endpoint URL. Test it using:
 ```bash
 # Replace {project-id} with your actual project ID from Cerebrium dashboard
 python test_api.py --remote "https://api.cortex.cerebrium.ai/v4/{project-id}/chinese-story-generator/run"
-
-# For example, with your project ID:
-python test_api.py --remote "https://api.cortex.cerebrium.ai/v4/p-739718dc/chinese-story-generator/run"
 ```
 
 ## Example API Calls
